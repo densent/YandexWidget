@@ -1,0 +1,122 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:YandexWidget.ViewModels"
+             xmlns:controls="clr-namespace:YandexWidget.Controls"
+             x:Class="YandexWidget.MainPage"
+             x:DataType="vm:WidgetViewModel"
+             BackgroundColor="{Binding SurfaceColor}"
+             Padding="0">
+
+    <!--
+        Inline taskbar widget, based on the reference layout:
+        [cover] [title / artist] [prev] [play/pause] [next] [waveform] [chevron]
+
+        Widths are synchronized with TaskbarWindowController:
+          Expanded = 496 DIP, Compact = 326 DIP, Mini = 96 DIP.
+    -->
+    <Grid BackgroundColor="{Binding SurfaceColor}"
+          ToolTipProperties.Text="{Binding Tooltip}">
+
+        <!-- The taskbar's thin top highlight, continued across the widget -->
+        <BoxView HeightRequest="1"
+                 VerticalOptions="Start"
+                 Color="{Binding BorderColor}"
+                 InputTransparent="True" />
+
+        <HorizontalStackLayout VerticalOptions="Center"
+                               HorizontalOptions="Start"
+                               Padding="12,0,8,0"
+                               Margin="0,1,0,0"
+                               Spacing="0">
+
+            <!-- Album art / placeholder cover -->
+            <Border WidthRequest="36"
+                    HeightRequest="36"
+                    Padding="0"
+                    StrokeThickness="0"
+                    BackgroundColor="#262626"
+                    StrokeShape="RoundRectangle 6">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding OpenPlayerCommand}" />
+                </Border.GestureRecognizers>
+                <Image Source="{Binding CoverSource}"
+                       Aspect="AspectFill"
+                       WidthRequest="36"
+                       HeightRequest="36" />
+            </Border>
+
+            <!-- Track title and artist -->
+            <VerticalStackLayout WidthRequest="190"
+                                 Margin="10,0,0,0"
+                                 Spacing="-3"
+                                 VerticalOptions="Center"
+                                 IsVisible="{Binding ShowText}">
+                <VerticalStackLayout.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding OpenPlayerCommand}" />
+                </VerticalStackLayout.GestureRecognizers>
+                <Label Text="{Binding Title}"
+                       FontFamily="Segoe UI Variable Text"
+                       FontSize="13"
+                       FontAttributes="Bold"
+                       TextColor="{Binding TextColor}"
+                       LineBreakMode="TailTruncation"
+                       MaxLines="1" />
+                <Label Text="{Binding Artist}"
+                       FontFamily="Segoe UI Variable Text"
+                       FontSize="11"
+                       TextColor="{Binding SecondaryTextColor}"
+                       LineBreakMode="TailTruncation"
+                       MaxLines="1" />
+            </VerticalStackLayout>
+
+            <!-- Transport: previous / play-pause / next -->
+            <HorizontalStackLayout Margin="8,0,0,0"
+                                   Spacing="0"
+                                   VerticalOptions="Center">
+                <ImageButton Source="{Binding PreviousIcon}"
+                             WidthRequest="28"
+                             HeightRequest="28"
+                             Padding="6"
+                             Command="{Binding PreviousCommand}"
+                             IsEnabled="{Binding CanPrevious}"
+                             IsVisible="{Binding ShowExtraTransport}"
+                             ToolTipProperties.Text="Предыдущий трек" />
+                <ImageButton Source="{Binding PlayPauseIcon}"
+                             WidthRequest="32"
+                             HeightRequest="32"
+                             Padding="7"
+                             Command="{Binding PlayPauseCommand}"
+                             ToolTipProperties.Text="{Binding PlayPauseTooltip}" />
+                <ImageButton Source="{Binding NextIcon}"
+                             WidthRequest="28"
+                             HeightRequest="28"
+                             Padding="6"
+                             Command="{Binding NextCommand}"
+                             IsEnabled="{Binding CanNext}"
+                             IsVisible="{Binding ShowExtraTransport}"
+                             ToolTipProperties.Text="Следующий трек" />
+            </HorizontalStackLayout>
+
+            <!-- Animated waveform -->
+            <controls:WaveformView WidthRequest="104"
+                                   HeightRequest="28"
+                                   Margin="10,0,0,0"
+                                   VerticalOptions="Center"
+                                   IsVisible="{Binding ShowWaveform}"
+                                   IsPlaying="{Binding IsPlaying}"
+                                   HasTrack="{Binding HasTrack}"
+                                   IsLightTheme="{Binding IsLightTheme}" />
+
+            <!-- Collapse / expand -->
+            <ImageButton Source="{Binding ChevronIcon}"
+                         WidthRequest="28"
+                         HeightRequest="28"
+                         Padding="8"
+                         Margin="2,0,0,0"
+                         Command="{Binding ToggleCompactCommand}"
+                         IsVisible="{Binding ShowChevron}"
+                         ToolTipProperties.Text="{Binding ChevronTooltip}" />
+        </HorizontalStackLayout>
+    </Grid>
+</ContentPage>
