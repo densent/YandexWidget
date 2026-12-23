@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace YandexWidget.Controls;
 
@@ -73,10 +74,33 @@ public sealed class WaveformView : GraphicsView
         StopTimer();
     }
 
+    protected override void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        base.OnPropertyChanged(propertyName);
+
+        if (propertyName != nameof(IsVisible))
+            return;
+
+        if (IsVisible)
+        {
+            _lastTick = Stopwatch.GetTimestamp();
+            EnsureTimer();
+        }
+        else
+        {
+            StopTimer();
+        }
+    }
+
     private void EnsureTimer()
     {
-        if (!_isLoaded)
+        // Collapsed layouts keep the control loaded, so visibility decides
+        // whether the 30 fps timer is allowed to run.
+        if (!_isLoaded || !IsVisible)
+        {
+            StopTimer();
             return;
+        }
 
         _lastTick = Stopwatch.GetTimestamp();
 

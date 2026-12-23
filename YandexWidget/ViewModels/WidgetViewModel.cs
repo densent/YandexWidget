@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using YandexWidget.Models;
@@ -15,7 +14,7 @@ public enum WidgetLayoutMode
 }
 
 /// <summary>State and commands behind the taskbar widget UI.</summary>
-public sealed class WidgetViewModel : INotifyPropertyChanged
+public sealed class WidgetViewModel : INotifyPropertyChanged, IDisposable
 {
     private static readonly Color DarkSurface = Color.FromArgb("#1C1C1C");
     private static readonly Color DarkBorder = Color.FromArgb("#404040");
@@ -34,6 +33,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     private byte[]? _lastArtwork;
     private WidgetLayoutMode _mode = WidgetLayoutMode.Expanded;
     private bool _canExpand = true;
+    private bool _disposed;
 
     private bool _isLightTheme;
     private Color _surfaceColor = DarkSurface;
@@ -250,14 +250,24 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
 
     private void OnMusicStateChanged(PlayerState state)
     {
+        if (_disposed)
+            return;
+
         if (MainThread.IsMainThread)
             ApplyState(state);
         else
-            MainThread.BeginInvokeOnMainThread(() => ApplyState(state));
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                if (!_disposed)
+                    ApplyState(state);
+            });
     }
 
     private void ApplyState(PlayerState state)
     {
+        if (_disposed)
+            return;
+
         _state = state;
 
         var idle = !state.HasTrack;
@@ -327,7 +337,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[YandexWidget] Play/pause command failed: {ex.Message}");
+            WidgetLog.Error("Play/pause command failed", ex);
         }
     }
 
@@ -342,7 +352,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[YandexWidget] Next command failed: {ex.Message}");
+            WidgetLog.Error("Next command failed", ex);
         }
     }
 
@@ -357,7 +367,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[YandexWidget] Previous command failed: {ex.Message}");
+            WidgetLog.Error("Previous command failed", ex);
         }
     }
 
@@ -384,6 +394,16 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         return value.TotalHours >= 1
             ? $"{(int)value.TotalHours}:{value.Minutes:00}:{value.Seconds:00}"
             : $"{(int)value.TotalMinutes}:{value.Seconds:00}";
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _music.StateChanged -= OnMusicStateChanged;
+        _music.Dispose();
     }
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

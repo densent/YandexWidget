@@ -33,6 +33,10 @@ internal static class NativeMethods
 
     public const uint GaRoot = 2;
 
+    public const uint EventSystemForeground = 0x0003;
+    public const uint WineventOutofcontext = 0x0000;
+    public const uint WineventSkipownprocess = 0x0002;
+
     public const uint ClrInvalid = 0xFFFFFFFF;
 
     public const int DwmwaWindowCornerPreference = 33;
@@ -147,7 +151,29 @@ internal static class NativeMethods
     public static extern bool GetCursorPos(out POINT point);
 
     [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
+    public static extern IntPtr SetForegroundWindow(IntPtr hWnd);
+
+    public delegate void WinEventProc(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hWnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        IntPtr hmodWinEventProc,
+        WinEventProc lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT

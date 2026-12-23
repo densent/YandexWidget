@@ -35,6 +35,9 @@ internal static class TaskbarWindowController
 
     private static readonly TimeSpan TimerInterval = TimeSpan.FromMilliseconds(800);
     private static readonly TimeSpan HoverTimerInterval = TimeSpan.FromMilliseconds(140);
+    private static readonly TimeSpan ZOrderGuardInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan ZOrderBurstInterval = TimeSpan.FromMilliseconds(5);
+    private const int ZOrderBurstTicks = 30;
     private static readonly TimeSpan OccupancyRefreshInterval = TimeSpan.FromMilliseconds(2500);
 
     private static IntPtr _hwnd;
@@ -42,7 +45,13 @@ internal static class TaskbarWindowController
     private static DispatcherQueue? _dispatcher;
     private static DispatcherQueueTimer? _timer;
     private static DispatcherQueueTimer? _hoverTimer;
+    private static DispatcherQueueTimer? _zOrderTimer;
+    private static DispatcherQueueTimer? _zOrderBurstTimer;
+    private static int _zOrderBurstTicks;
     private static TrayIcon? _trayIcon;
+    private static IntPtr _foregroundHook;
+    private static NativeMethods.WinEventProc? _foregroundHookProc;
+    private static int _ensureAboveQueued;
     private static HoverTooltipWindow? _tooltipWindow;
     private static WidgetViewModel? _viewModel;
 
@@ -119,6 +128,9 @@ internal static class TaskbarWindowController
             _timer.Tick += OnTimerTick;
             _timer.Start();
 
+            InstallForegroundHook();
+            StartZOrderGuard(window.DispatcherQueue);
+
             TryCreateTrayIcon();
             TryCreateTooltip(window.DispatcherQueue);
             WidgetLog.Write("Initialize done");
@@ -126,6 +138,145 @@ internal static class TaskbarWindowController
         catch (Exception ex)
         {
             WidgetLog.Error("TaskbarWindowController.Initialize failed", ex);
+        }
+    }
+
+    private static void InstallForegroundHook()
+    {
+        try
+        {
+            _foregroundHookProc = OnForegroundChanged;
+            _foregroundHook = NativeMethods.SetWinEventHook(
+                NativeMethods.EventSystemForeground,
+                NativeMethods.EventSystemForeground,
+                IntPtr.Zero,
+                _foregroundHookProc,
+                0,
+                0,
+                NativeMethods.WineventOutofcontext | NativeMethods.WineventSkipownprocess);
+
+            if (_foregroundHook == IntPtr.Zero)
+                WidgetLog.Write("Foreground WinEvent hook unavailable; z-order guard timer will cover it");
+        }
+        catch (Exception ex)
+        {
+            WidgetLog.Error("Foreground WinEvent hook failed", ex);
+        }
+    }
+
+    private static void StartZOrderGuard(DispatcherQueue dispatcher)
+    {
+        // Clicking a taskbar button activates the taskbar, which is topmost as
+        // well and briefly rises above the overlay. The WinEvent hook above
+        // restores z-order at once; this cheap hit-test fallback catches any
+        // z-order change that does not come with a foreground transition.
+        _zOrderTimer = dispatcher.CreateTimer();
+        _zOrderTimer.Interval = ZOrderGuardInterval;
+        _zOrderTimer.IsRepeating = true;
+        _zOrderTimer.Tick += OnZOrderGuardTick;
+        _zOrderTimer.Start();
+
+        // Short burst started by a foreground change. The taskbar often raises
+        // itself several milliseconds after it becomes foreground, so a single
+        // re-raise inside the WinEvent callback can be too early.
+        _zOrderBurstTimer = dispatcher.CreateTimer();
+        _zOrderBurstTimer.Interval = ZOrderBurstInterval;
+        _zOrderBurstTimer.IsRepeating = true;
+        _zOrderBurstTimer.Tick += OnZOrderBurstTick;
+    }
+
+    private static void OnForegroundChanged(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hWnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_cleanedUp || _dispatcher is null)
+            return;
+
+        // Clicking a taskbar button first activates Shell_TrayWnd and then the
+        // target app (about 40 ms later). Both passes of this hook, plus the
+        // short burst below, cover that window instead of waiting up to 800 ms
+        // for the full layout timer and flashing the taskbar over the widget.
+        try
+        {
+            EnsureAboveTaskbar();
+        }
+        catch
+        {
+            // ignored: the queued pass and burst retry
+        }
+
+        QueueEnsureAboveTaskbar();
+        StartZOrderBurst();
+    }
+
+    private static void StartZOrderBurst()
+    {
+        if (_zOrderBurstTimer is null)
+            return;
+
+        _zOrderBurstTicks = ZOrderBurstTicks;
+        _zOrderBurstTimer.Stop();
+        _zOrderBurstTimer.Start();
+    }
+
+    private static void OnZOrderBurstTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_cleanedUp || !_desiredVisible || !_visible || --_zOrderBurstTicks <= 0)
+        {
+            sender.Stop();
+            return;
+        }
+
+        try
+        {
+            EnsureAboveTaskbar();
+        }
+        catch (Exception ex)
+        {
+            WidgetLog.Error("Z-order burst failed", ex);
+            sender.Stop();
+        }
+    }
+
+    private static void QueueEnsureAboveTaskbar()
+    {
+        if (_cleanedUp || _dispatcher is null)
+            return;
+
+        // A burst of foreground events can arrive in quick succession; one
+        // pending pass is enough because it checks the current z-order from
+        // scratch.
+        if (Interlocked.Exchange(ref _ensureAboveQueued, 1) != 0)
+            return;
+
+        if (!_dispatcher.TryEnqueue(DispatcherQueuePriority.High, () =>
+            {
+                Interlocked.Exchange(ref _ensureAboveQueued, 0);
+                if (!_cleanedUp)
+                    EnsureAboveTaskbar();
+            }))
+        {
+            Interlocked.Exchange(ref _ensureAboveQueued, 0);
+        }
+    }
+
+    private static void OnZOrderGuardTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_cleanedUp || !_desiredVisible || !_visible)
+            return;
+
+        try
+        {
+            EnsureAboveTaskbar();
+        }
+        catch (Exception ex)
+        {
+            WidgetLog.Error("Z-order guard failed", ex);
         }
     }
 
@@ -138,6 +289,8 @@ internal static class TaskbarWindowController
                 ToggleLayout,
                 () => _currentMode == WidgetLayoutMode.Expanded,
                 () => _currentMode == WidgetLayoutMode.Expanded || _expandedFits,
+                AutoStartManager.IsEnabled,
+                ToggleAutoStart,
                 ExitApplication,
                 () => !_isLightTheme);
         }
@@ -268,13 +421,15 @@ internal static class TaskbarWindowController
             || taskbar.Height <= 0
             || taskbar.Width <= taskbar.Height) // vertical taskbar: no horizontal slot
         {
-            SetHidden();
+            SetHidden($"taskbar unavailable shell=0x{_shellHwnd.ToInt64():X}");
             return;
         }
 
-        if (IsAutoHideEnabled() || IsFullscreenOrQuiet())
+        var autoHide = IsAutoHideEnabled();
+        var quiet = IsFullscreenOrQuiet();
+        if (autoHide || quiet)
         {
-            SetHidden();
+            SetHidden($"autoHideOrFullscreen autoHide={autoHide} quiet={quiet}");
             return;
         }
 
@@ -298,6 +453,8 @@ internal static class TaskbarWindowController
                 && occupancy.LastAppRight >= taskbar.Left
                 && occupancy.TrayLeft <= taskbar.Right)
             {
+                if (occupancy.LastAppRight != _lastAppRight || occupancy.TrayLeft != _trayLeft)
+                    WidgetLog.Write($"Occupancy {_lastAppRight}..{_trayLeft} -> {occupancy.LastAppRight}..{occupancy.TrayLeft}");
                 _lastAppRight = occupancy.LastAppRight;
                 _trayLeft = occupancy.TrayLeft;
                 _occupancyTaskbar = taskbar;
@@ -319,7 +476,7 @@ internal static class TaskbarWindowController
                 {
                     _hasOccupancy = false;
                     _expandedFits = false;
-                    SetHidden();
+                    SetHidden("no occupancy fallback");
                     return;
                 }
             }
@@ -356,7 +513,7 @@ internal static class TaskbarWindowController
         else
         {
             _expandedFits = false;
-            SetHidden();
+            SetHidden($"no room freeWidth={freeWidth} apps={_lastAppRight} tray={_trayLeft} taskbar={taskbar.Left}..{taskbar.Right}");
             return;
         }
 
@@ -399,6 +556,7 @@ internal static class TaskbarWindowController
 
         if (!_visible || !_initialShowDone || !NativeMethods.IsWindowVisible(_hwnd))
         {
+            WidgetLog.Write($"Show mode={mode} rect={placement.Left},{placement.Top},{placement.Width}x{placement.Height} taskbar={_lastAppRight}..{_trayLeft} wasVisible={_visible} wasShown={_initialShowDone} nativeVisible={NativeMethods.IsWindowVisible(_hwnd)}");
             NativeMethods.ShowWindow(_hwnd, NativeMethods.SwShowNoActivate);
             _initialShowDone = true;
             _visible = true;
@@ -721,8 +879,10 @@ internal static class TaskbarWindowController
         return state is QunsBusy or QunsRunningD3dFullScreen or QunsPresentationMode;
     }
 
-    private static void SetHidden()
+    private static void SetHidden(string reason = "unspecified")
     {
+        if (_desiredVisible || _visible)
+            WidgetLog.Write($"Hide: {reason}");
         _desiredVisible = false;
         ResetHover();
 
@@ -760,6 +920,11 @@ internal static class TaskbarWindowController
         Refresh();
     }
 
+    private static void ToggleAutoStart()
+    {
+        AutoStartManager.Toggle();
+    }
+
     private static void ExitApplication()
     {
         _timer?.Stop();
@@ -785,6 +950,16 @@ internal static class TaskbarWindowController
             _timer?.Stop();
             _hoverTimer?.Stop();
             _hoverTimer = null;
+            _zOrderTimer?.Stop();
+            _zOrderTimer = null;
+            _zOrderBurstTimer?.Stop();
+            _zOrderBurstTimer = null;
+            if (_foregroundHook != IntPtr.Zero)
+            {
+                NativeMethods.UnhookWinEvent(_foregroundHook);
+                _foregroundHook = IntPtr.Zero;
+                _foregroundHookProc = null;
+            }
         }
         catch
         {
@@ -801,6 +976,7 @@ internal static class TaskbarWindowController
         if (_viewModel is not null)
         {
             _viewModel.LayoutToggleRequested -= OnLayoutToggleRequested;
+            _viewModel.Dispose();
             _viewModel = null;
         }
     }

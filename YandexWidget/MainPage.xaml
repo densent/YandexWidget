@@ -15,8 +15,7 @@
         Widths are synchronized with TaskbarWindowController:
           Expanded = 496 DIP, Compact = 326 DIP, Mini = 96 DIP.
     -->
-    <Grid BackgroundColor="{Binding SurfaceColor}"
-          ToolTipProperties.Text="{Binding Tooltip}">
+    <Grid BackgroundColor="{Binding SurfaceColor}">
 
         <!-- The taskbar's thin top highlight, continued across the widget -->
         <BoxView HeightRequest="1"
@@ -74,6 +73,9 @@
             <HorizontalStackLayout Margin="8,0,0,0"
                                    Spacing="0"
                                    VerticalOptions="Center">
+                <!-- Tooltips are drawn by HoverTooltipWindow; native MAUI
+                     ToolTipProperties are intentionally not used because they
+                     overlap the custom tooltip for a non-activating window. -->
                 <ImageButton Source="{Binding PreviousIcon}"
                              WidthRequest="28"
                              HeightRequest="28"
@@ -81,13 +83,13 @@
                              Command="{Binding PreviousCommand}"
                              IsEnabled="{Binding CanPrevious}"
                              IsVisible="{Binding ShowExtraTransport}"
-                             ToolTipProperties.Text="Предыдущий трек" />
+                             SemanticProperties.Description="Предыдущий трек" />
                 <ImageButton Source="{Binding PlayPauseIcon}"
                              WidthRequest="32"
                              HeightRequest="32"
                              Padding="7"
                              Command="{Binding PlayPauseCommand}"
-                             ToolTipProperties.Text="{Binding PlayPauseTooltip}" />
+                             SemanticProperties.Description="{Binding PlayPauseTooltip}" />
                 <ImageButton Source="{Binding NextIcon}"
                              WidthRequest="28"
                              HeightRequest="28"
@@ -95,7 +97,7 @@
                              Command="{Binding NextCommand}"
                              IsEnabled="{Binding CanNext}"
                              IsVisible="{Binding ShowExtraTransport}"
-                             ToolTipProperties.Text="Следующий трек" />
+                             SemanticProperties.Description="Следующий трек" />
             </HorizontalStackLayout>
 
             <!-- Animated waveform -->
@@ -116,7 +118,7 @@
                          Margin="2,0,0,0"
                          Command="{Binding ToggleCompactCommand}"
                          IsVisible="{Binding ShowChevron}"
-                         ToolTipProperties.Text="{Binding ChevronTooltip}" />
+                         SemanticProperties.Description="{Binding ChevronTooltip}" />
         </HorizontalStackLayout>
     </Grid>
 </ContentPage>

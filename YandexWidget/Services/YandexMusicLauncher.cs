@@ -46,22 +46,33 @@ public static class YandexMusicLauncher
             var processes = FindMusicProcesses();
             try
             {
+                // Fast path: the window handle cached by Process already points
+                // at the visible player window.
                 foreach (var process in processes)
                 {
-                    if (process.MainWindowHandle == IntPtr.Zero)
-                        continue;
+                    if (process.MainWindowHandle != IntPtr.Zero
+                        && TryActivateWindow(process.MainWindowHandle, allowHidden: false))
+                    {
+                        return;
+                    }
+                }
 
-                    if (TryActivateWindow(process.MainWindowHandle))
+                // Electron helper processes do not expose MainWindowHandle, so
+                // look for a visible Chromium widget window across all of them.
+                foreach (var process in processes)
+                {
+                    var window = FindMainWindow(process, includeHidden: false);
+                    if (window != IntPtr.Zero && TryActivateWindow(window, allowHidden: false))
                         return;
                 }
 
+                // If the player was closed to the tray, its main window still
+                // exists but is hidden. Reveal that window instead of spawning
+                // a second copy of the application.
                 foreach (var process in processes)
                 {
-                    if (process.MainWindowHandle != IntPtr.Zero)
-                        continue;
-
-                    var window = FindMainWindow(process);
-                    if (window != IntPtr.Zero && TryActivateWindow(window))
+                    var window = FindMainWindow(process, includeHidden: true);
+                    if (window != IntPtr.Zero && TryActivateWindow(window, allowHidden: true))
                         return;
                 }
             }
@@ -114,9 +125,13 @@ public static class YandexMusicLauncher
                 && !name.Contains("Widget", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool TryActivateWindow(IntPtr window)
+    private static bool TryActivateWindow(IntPtr window, bool allowHidden)
     {
-        if (window == IntPtr.Zero || !IsWindowVisible(window))
+        if (window == IntPtr.Zero)
+            return false;
+
+        var visible = IsWindowVisible(window);
+        if (!visible && !allowHidden)
             return false;
 
         if (IsIconic(window))
@@ -174,11 +189,8 @@ public static class YandexMusicLauncher
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    private static IntPtr FindMainWindow(Process process)
+    private static IntPtr FindMainWindow(Process process, bool includeHidden)
     {
-        if (process.MainWindowHandle != IntPtr.Zero)
-            return process.MainWindowHandle;
-
         var best = IntPtr.Zero;
         long bestScore = long.MinValue;
         var pid = process.Id;
@@ -186,7 +198,11 @@ public static class YandexMusicLauncher
         EnumWindows((hWnd, _) =>
         {
             GetWindowThreadProcessId(hWnd, out var windowPid);
-            if (windowPid != pid || !IsWindowVisible(hWnd))
+            if (windowPid != pid)
+                return true;
+
+            var visible = IsWindowVisible(hWnd);
+            if (!visible && !includeHidden)
                 return true;
 
             var className = new System.Text.StringBuilder(128);
@@ -196,11 +212,19 @@ public static class YandexMusicLauncher
 
             var title = new System.Text.StringBuilder(256);
             GetWindowText(hWnd, title, title.Capacity);
+
+            // Chromium creates hidden helper windows with the same class but no
+            // title. Only the real player window is allowed as a hidden candidate.
+            if (!visible && title.Length == 0)
+                return true;
+
             GetWindowRect(hWnd, out var rect);
 
             // The real player window has a title and is normally the largest one.
             long area = Math.Max(0, rect.Right - rect.Left) * (long)Math.Max(0, rect.Bottom - rect.Top);
-            long score = area + (title.Length > 0 ? 1_000_000_000L : 0);
+            long score = area
+                + (title.Length > 0 ? 1_000_000_000L : 0)
+                + (visible ? 4_000_000_000L : 0);
             if (score > bestScore)
             {
                 bestScore = score;

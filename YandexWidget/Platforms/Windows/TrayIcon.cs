@@ -26,6 +26,7 @@ internal sealed class TrayIcon : IDisposable
 
     private const uint MfString = 0x0000;
     private const uint MfGrayed = 0x0001;
+    private const uint MfChecked = 0x0008;
     private const uint MfSeparator = 0x0800;
 
     private const uint TpmReturnCmd = 0x0100;
@@ -35,11 +36,14 @@ internal sealed class TrayIcon : IDisposable
     private const uint IdOpen = 1;
     private const uint IdToggle = 2;
     private const uint IdExit = 3;
+    private const uint IdAutoStart = 4;
 
     private readonly Action _open;
     private readonly Action _toggleLayout;
     private readonly Func<bool> _isExpanded;
     private readonly Func<bool> _canToggle;
+    private readonly Func<bool> _isAutoStartEnabled;
+    private readonly Action _toggleAutoStart;
     private readonly Func<bool> _isDarkTheme;
     private readonly Action _exit;
 
@@ -57,6 +61,8 @@ internal sealed class TrayIcon : IDisposable
         Action toggleLayout,
         Func<bool> isExpanded,
         Func<bool> canToggle,
+        Func<bool> isAutoStartEnabled,
+        Action toggleAutoStart,
         Action exit,
         Func<bool> isDarkTheme)
     {
@@ -64,6 +70,8 @@ internal sealed class TrayIcon : IDisposable
         _toggleLayout = toggleLayout;
         _isExpanded = isExpanded;
         _canToggle = canToggle;
+        _isAutoStartEnabled = isAutoStartEnabled;
+        _toggleAutoStart = toggleAutoStart;
         _exit = exit;
         _isDarkTheme = isDarkTheme;
         _wndProc = WindowProc;
@@ -222,6 +230,11 @@ internal sealed class TrayIcon : IDisposable
             var toggleFlags = MfString | (canToggle || expanded ? 0u : MfGrayed);
             AppendMenuW(menu, toggleFlags, new UIntPtr(IdToggle), expanded ? "Свернуть виджет" : "Развернуть виджет");
             AppendMenuW(menu, MfSeparator, UIntPtr.Zero, null);
+
+            var autoStartFlags = MfString | (_isAutoStartEnabled() ? MfChecked : 0u);
+            AppendMenuW(menu, autoStartFlags, new UIntPtr(IdAutoStart), "Запускать при входе в Windows");
+            AppendMenuW(menu, MfSeparator, UIntPtr.Zero, null);
+
             AppendMenuW(menu, MfString, new UIntPtr(IdExit), "Выход");
 
             NativeMethods.GetCursorPos(out var cursor);
@@ -242,6 +255,9 @@ internal sealed class TrayIcon : IDisposable
                     break;
                 case IdToggle:
                     _toggleLayout();
+                    break;
+                case IdAutoStart:
+                    _toggleAutoStart();
                     break;
                 case IdExit:
                     _exit();
