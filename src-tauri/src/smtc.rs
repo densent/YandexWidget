@@ -131,7 +131,7 @@ impl SmtcService {
         let album = media.AlbumTitle().map(|value| value.to_string()).unwrap_or_default().trim().to_string();
 
         if title.is_empty() {
-            return Ok(PlayerState::idle(true));
+            return Ok(PlayerState::idle(running));
         }
 
         let key = format!("{title}\u{1f}{artist}\u{1f}{album}");
@@ -177,7 +177,7 @@ impl SmtcService {
         }
 
         Ok(PlayerState {
-            app_running: true,
+            app_running: running,
             has_track: true,
             title,
             artist,

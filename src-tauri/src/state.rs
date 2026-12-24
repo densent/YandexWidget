@@ -224,11 +224,18 @@ impl Shared {
     }
 
     pub fn apply_player_state(&self, state: PlayerState) {
-        {
+        let app_running_changed = {
             let mut inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let changed = inner.player.app_running != state.app_running;
             inner.player = state;
-        }
+            changed
+        };
         self.emit_ui_if_changed();
+        if app_running_changed {
+            // Show the overlay as soon as Yandex Music starts and hide it as
+            // soon as the process is gone, without waiting for the layout tick.
+            self.wake_layout();
+        }
     }
 
     pub fn emit_ui_if_changed(&self) {

@@ -200,6 +200,18 @@ fn refresh(shared: &Arc<Shared>, local: &mut LayoutLocal) {
             return;
         }
 
+        // The widget only lives on the taskbar while Yandex Music is running.
+        // Without the player there is nothing to control, so keep the overlay
+        // completely hidden (the tray icon stays available for launching it).
+        let app_running = {
+            let inner = shared.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            inner.player.app_running
+        };
+        if !app_running {
+            set_hidden(shared, local, "Yandex Music not running");
+            return;
+        }
+
         let mut dpi = GetDpiForWindow(local.shell) as i32;
         if dpi == 0 {
             dpi = 96;
