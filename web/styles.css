@@ -1,0 +1,269 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.widget {
+  --surface: #1c1c1c;
+  --border: #404040;
+  --text: #f5f5f5;
+  --text-secondary: #a8a8a8;
+  --icon: #f4f4f4;
+  /* MAUI colours #18FFFFFF / #2CFFFFFF are #AARRGGBB; CSS hex is #RRGGBBAA. */
+  --hover: rgba(255, 255, 255, 0.094);
+  --pressed: rgba(255, 255, 255, 0.173);
+  --accent: #f2b263;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.widget[data-theme="light"] {
+  --text: #1a1a1a;
+  --text-secondary: #606060;
+  --icon: #1b1b1b;
+  --hover: rgba(0, 0, 0, 0.078);
+  --pressed: rgba(0, 0, 0, 0.149);
+  --accent: #c07a16;
+}
+
+.top-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 1px 8px 0 12px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/* Cover ------------------------------------------------------------------ */
+
+.cover {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #262626;
+}
+
+.cover-placeholder,
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cover-img {
+  object-fit: cover;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Track text ------------------------------------------------------------- */
+
+.track-text {
+  width: 190px;
+  flex: none;
+  margin-left: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.title,
+.artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 17.33px;
+  color: var(--text);
+}
+
+.artist {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14.67px;
+  margin-top: -3px;
+  color: var(--text-secondary);
+}
+
+/* Transport -------------------------------------------------------------- */
+
+.transport {
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--icon);
+  outline: none;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn svg {
+  display: block;
+}
+
+.btn:not([disabled]):hover {
+  background: var(--hover);
+}
+
+.btn:not([disabled]):active {
+  background: var(--pressed);
+}
+
+.btn[disabled] {
+  opacity: 0.3;
+}
+
+.btn-prev,
+.btn-next,
+.btn-chevron {
+  width: 28px;
+  height: 28px;
+}
+
+.btn-prev svg,
+.btn-next svg {
+  width: 16px;
+  height: 16px;
+}
+
+.btn-play {
+  width: 32px;
+  height: 32px;
+}
+
+.btn-play svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-chevron {
+  margin-left: 2px;
+}
+
+.btn-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Play / pause icon swap */
+.widget .icon-pause {
+  display: none;
+}
+
+.widget[data-playing="true"] .icon-play {
+  display: none;
+}
+
+.widget[data-playing="true"] .icon-pause {
+  display: block;
+}
+
+/* Chevron direction */
+.widget .icon-chevron-up {
+  display: none;
+}
+
+.widget[data-mode="expanded"] .icon-chevron-up {
+  display: block;
+}
+
+.widget[data-mode="expanded"] .icon-chevron-down {
+  display: none;
+}
+
+/* Waveform --------------------------------------------------------------- */
+
+.wave {
+  flex: none;
+  display: block;
+  width: 104px;
+  height: 28px;
+  margin-left: 10px;
+}
+
+/* Layout modes ----------------------------------------------------------- */
+
+.widget .btn-prev,
+.widget .btn-next,
+.widget .wave {
+  display: none;
+}
+
+.widget[data-mode="expanded"] .btn-prev,
+.widget[data-mode="expanded"] .btn-next {
+  display: inline-flex;
+}
+
+.widget[data-mode="expanded"] .wave {
+  display: block;
+}
+
+.widget[data-mode="mini"] .track-text {
+  display: none;
+}
+
+.widget[data-mode="mini"] .btn-chevron {
+  display: none;
+}
